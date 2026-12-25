@@ -51,7 +51,7 @@ export function CutInBanner({
       initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: player === 0 ? -90 : 90 }}
       animate={{ opacity: [0, 1, 1, 0], x: 0 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: reduceMotion ? 0.2 : 0.7, times: [0, 0.12, 0.78, 1] }}
+      transition={{ duration: reduceMotion ? 0.2 : 0.55, times: [0, 0.12, 0.78, 1] }}
       role="status"
     >
       <div className="cutin-speed-lines" aria-hidden="true">{Array.from({ length: 9 }, (_, index) => <span key={index} />)}</div>
