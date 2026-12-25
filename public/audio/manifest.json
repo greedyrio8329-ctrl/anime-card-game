@@ -1,0 +1,22 @@
+{
+  "available": [],
+  "files": {
+    "hover": { "url": "/audio/hover.mp3" },
+    "draw": { "url": "/audio/draw.mp3" },
+    "pack_rip": { "url": "/audio/pack_rip.mp3" },
+    "card_slide": { "url": "/audio/card_slide.mp3" },
+    "card_slam_light": { "url": "/audio/card_slam_light.mp3" },
+    "card_slam_heavy": { "url": "/audio/card_slam_heavy.mp3" },
+    "impact_hit": { "url": "/audio/impact_hit.mp3" },
+    "impact_heavy": { "url": "/audio/impact_heavy.mp3" },
+    "guard_block": { "url": "/audio/guard_block.mp3" },
+    "shield_break": { "url": "/audio/shield_break.mp3" },
+    "ability_cutin": { "url": "/audio/ability_cutin.mp3" },
+    "turn_start": { "url": "/audio/turn_start.mp3" },
+    "reveal_rare": { "url": "/audio/reveal_rare.mp3" },
+    "reveal_legendary": { "url": "/audio/reveal_legendary.mp3" },
+    "reveal_god": { "url": "/audio/reveal_god.mp3" },
+    "victory": { "url": "/audio/victory.mp3" },
+    "defeat": { "url": "/audio/defeat.mp3" }
+  }
+}
