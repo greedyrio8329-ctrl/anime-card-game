@@ -18,6 +18,7 @@ import {
   Sword,
   Zap,
 } from "lucide-react";
+import { createPortal } from "react-dom";
 import type { Card, FighterInstance, Keyword, LeaderCard } from "../engine/types";
 import { hasLocalArtwork } from "../lib/artwork";
 import {
@@ -47,6 +48,8 @@ export interface TcgCardProps {
   statusLabel?: string;
   eagerImage?: boolean;
   showAbility?: boolean;
+  /** Enables the tabletop frame and desktop details preview on /battle. */
+  battleMode?: boolean;
 }
 
 type CardStyle = CSSProperties & {
@@ -210,10 +213,12 @@ export default function TcgCard({
   statusLabel,
   eagerImage = false,
   showAbility = true,
+  battleMode = false,
 }: TcgCardProps) {
   const presentation = presentCard(card, fighter, leaderHp);
   const [failedImagePaths, setFailedImagePaths] = useState<readonly string[]>([]);
   const [loadedImagePaths, setLoadedImagePaths] = useState<readonly string[]>([]);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const imageFailed = failedImagePaths.includes(card.imagePath);
   const imageLoaded = loadedImagePaths.includes(card.imagePath);
@@ -288,11 +293,23 @@ export default function TcgCard({
   };
   const interactive = Boolean(onClick) && !disabled;
   const statsVisible = presentation.type === "FIGHTER" || presentation.type === "LEADER";
+  const showDesktopPreview = battleMode && previewOpen && !inspectMode;
+
+  const handlePreviewEnter = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!battleMode || event.pointerType === "touch") return;
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) setPreviewOpen(true);
+  };
 
   return (
-    <div className={`tcg-scene ${className}`} data-size={size}>
+    <div
+      className={`tcg-scene ${className}`}
+      data-size={size}
+      onPointerEnter={handlePreviewEnter}
+      onPointerLeave={() => setPreviewOpen(false)}
+      onPointerCancel={() => setPreviewOpen(false)}
+    >
       <div
-        className={`tcg-card ${selected ? "is-selected" : ""} ${playable ? "is-playable" : ""} ${disabled ? "is-disabled" : ""} ${inspectMode ? "is-inspecting" : ""}`}
+        className={`tcg-card ${battleMode ? "is-battle-card" : ""} ${selected ? "is-selected" : ""} ${playable ? "is-playable" : ""} ${disabled ? "is-disabled" : ""} ${inspectMode ? "is-inspecting" : ""}`}
         data-rarity={rarity ?? "LEADER"}
         data-tier={tier ?? "leader"}
         data-size={size}
@@ -353,9 +370,10 @@ export default function TcgCard({
           <div className="tcg-form" title={presentation.formLabel}>{presentation.formLabel}</div>
 
           {statsVisible ? (
-            <div className="tcg-stats">
-              <span className="tcg-stat tcg-atk"><Sword size={11} /> ATK <strong>{formatStat(presentation.atk)}</strong></span>
-              <span className="tcg-stat tcg-hp"><Shield size={11} /> HP <strong>{formatStat(presentation.hp)}</strong>{presentation.maxHp !== presentation.hp && presentation.maxHp !== null ? <small>/{formatStat(presentation.maxHp)}</small> : null}</span>
+            <div className={`tcg-stats ${battleMode ? "tcg-battle-stats" : ""}`}>
+              <span className="tcg-stat tcg-atk"><Sword size={battleMode ? 15 : 11} /> <b>ATK</b> <strong>{formatStat(presentation.atk)}</strong></span>
+              <span className="tcg-stat tcg-hp"><Shield size={battleMode ? 15 : 11} /> <b>HP</b> <strong>{formatStat(presentation.hp)}</strong>{presentation.maxHp !== presentation.hp && presentation.maxHp !== null ? <small>/{formatStat(presentation.maxHp)}</small> : null}</span>
+              {battleMode && <span className="tcg-stat tcg-shield-stat"><ShieldCheck size={15} /> <b>SH</b> <strong>{formatStat(presentation.shield)}</strong></span>}
             </div>
           ) : (
             <div className="tcg-stats tcg-nonfighter-stats">
@@ -369,7 +387,7 @@ export default function TcgCard({
               const Icon = keywordIcons[keyword];
               return <span key={keyword} title={keywordName(keyword)}><Icon size={11} />{keyword === "FIRST_STRIKE" ? "1ST" : keyword}</span>;
             })}
-            {presentation.shield > 0 && <span title={`Shield ${presentation.shield}`}><Shield size={11} />SH {formatStat(presentation.shield)}</span>}
+            {!battleMode && presentation.shield > 0 && <span title={`Shield ${presentation.shield}`}><Shield size={11} />SH {formatStat(presentation.shield)}</span>}
           </div>
 
           {showAbility && (
@@ -396,6 +414,51 @@ export default function TcgCard({
           </button>
         )}
       </div>
+      {showDesktopPreview && typeof document !== "undefined" && createPortal(
+        <aside
+          className="battle-card-preview"
+          role="tooltip"
+          aria-label={`${presentation.name} card details`}
+          data-preview-card={presentation.id}
+        >
+          <div className="battle-card-preview-art" aria-hidden="true">
+            <ArtFallback presentation={presentation} />
+            {artworkAvailable && !imageFailed && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={card.imagePath}
+                alt=""
+                draggable={false}
+                onError={(event) => { event.currentTarget.style.display = "none"; }}
+              />
+            )}
+          </div>
+          <div className="battle-card-preview-copy">
+            <span className="battle-card-preview-kicker">
+              {rarityName(rarity)} · {typeName(presentation.type)}{tier ? ` · TIER ${tier}` : ""}
+            </span>
+            <h3>{presentation.name}</h3>
+            <p className="battle-card-preview-form">{presentation.formLabel}</p>
+            <div className="battle-card-preview-stats">
+              <span>COST <strong>{presentation.cost === null ? "—" : presentation.cost}</strong></span>
+              <span>ATK <strong>{formatStat(presentation.atk)}</strong></span>
+              <span>HP <strong>{formatStat(presentation.hp)}</strong></span>
+              <span>SHIELD <strong>{formatStat(presentation.shield)}</strong></span>
+            </div>
+            {presentation.keywords.length > 0 && (
+              <div className="battle-card-preview-keywords">
+                {presentation.keywords.map((keyword) => <span key={keyword}>{keywordName(keyword)}</span>)}
+              </div>
+            )}
+            <div className="battle-card-preview-ability">
+              <strong>{presentation.abilityName}</strong>
+              <p>{presentation.abilityText || "No additional ability text."}</p>
+            </div>
+            <small>DESKTOP FIELD INSPECTOR · USE ⓘ FOR FULLSCREEN</small>
+          </div>
+        </aside>,
+        document.body,
+      )}
     </div>
   );
 }

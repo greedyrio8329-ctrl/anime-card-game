@@ -95,7 +95,7 @@ export function LeaderStrip({
       aria-label={`${side === 0 ? "Your" : "AI"} Leader ${player.leader.name}, ${player.leaderHp} of ${player.leader.hp} HP`}
     >
       <div className="leader-portrait">
-        <TcgCard card={player.leader} leaderHp={player.leaderHp} size="xs" showAbility={false} onInspect={onInspect} />
+        <TcgCard card={player.leader} leaderHp={player.leaderHp} size="xs" showAbility={false} onInspect={onInspect} battleMode />
       </div>
       <div className="leader-copy">
         <span className="leader-kicker">{side === 0 ? "PLAYER 01" : "LOCAL AI"} · {player.leader.verse}</span>
@@ -136,7 +136,7 @@ export function ResourceRail({
         <span className="resource-label">DOMAIN · 1 SLOT</span>
         {player.domain && domainCard ? (
           <button type="button" className="domain-card-button" onClick={onDomainClick} aria-label={`Inspect ${player.domain.name}, ${player.domain.turnsRemaining} turns remaining`}>
-            <TcgCard card={domainCard} size="xs" showAbility={false} />
+            <TcgCard card={domainCard} size="xs" showAbility={false} battleMode />
             <span className="domain-turn-pip">{player.domain.turnsRemaining}T</span>
           </button>
         ) : (
@@ -152,7 +152,7 @@ export function ResourceRail({
           <span>DECK</span>
           <strong data-testid={`deck-count-${side}`}>{player.deck.length}</strong>
         </div>
-        <button type="button" className="physical-stack discard-stack" onClick={onDiscardClick} data-testid={`discard-${side}`} aria-label={`Discard: ${player.discard.length} cards${topDiscard ? `, top card ${topDiscard.replaceAll("_", " ")}` : ""}`}>
+        <button type="button" className="physical-stack discard-stack" onClick={onDiscardClick} data-vfx-key={`${side}:discard`} data-testid={`discard-${side}`} aria-label={`Discard: ${player.discard.length} cards${topDiscard ? `, top card ${topDiscard.replaceAll("_", " ")}` : ""}`}>
           <span className="stack-cards" aria-hidden="true"><i /><i /><i /></span>
           <Trash2 size={13} />
           <span>DISCARD</span>
@@ -235,6 +235,7 @@ export function FighterSlot({
             fighter={fighter ?? undefined}
             size="sm"
             showAbility={false}
+            battleMode
             onInspect={onInspect}
             selected={highlight === "selected"}
             disabled={!onClick}
@@ -257,7 +258,7 @@ export function DomainCard({ domain, onInspect }: { domain: DomainInstance; onIn
   if (!card) return null;
   return (
     <div className="domain-card-wrap">
-      <TcgCard card={card} size="xs" showAbility={false} onInspect={onInspect} />
+      <TcgCard card={card} size="xs" showAbility={false} onInspect={onInspect} battleMode />
       <span className="domain-turn-pip">{domain.turnsRemaining}T</span>
     </div>
   );

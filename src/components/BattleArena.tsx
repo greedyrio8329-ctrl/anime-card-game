@@ -66,16 +66,23 @@ import TcgCard from "./TcgCard";
 import {
   useBattleQueue,
   getEventTiming,
+  getImpactProfile,
   type BattleQueueItem,
 } from "./useBattleQueue";
 
 interface LungeItem {
   key: string;
+  token: string;
+  phase: "coil" | "strike";
   x: number;
   y: number;
 }
 
-interface RecoilItem extends LungeItem {
+interface RecoilItem {
+  key: string;
+  token: string;
+  x: number;
+  y: number;
   magnitude: number;
 }
 
@@ -177,6 +184,7 @@ export default function BattleArena({ deckOverride }: { deckOverride?: DeckSelec
   const seedRef = useRef(0x51f15e);
   const rewardRef = useRef<number | null>(null);
   const timersRef = useRef<number[]>([]);
+  const hitStopNonceRef = useRef(0);
   const shieldPulseTimersRef = useRef<Map<string, number>>(new Map());
   const shieldPulseNonceRef = useRef(0);
   const botTimerRef = useRef<number | null>(null);
@@ -284,33 +292,51 @@ export default function BattleArena({ deckOverride }: { deckOverride?: DeckSelec
         const from = centerOf(attackerKey);
         const to = centerOf(destinationKey);
         if (from && to) {
-          setLunge({
-            key: attackerKey,
-            x: clamp((to.x - from.x) * 0.12, -14, 14),
-            y: clamp((to.y - from.y) * 0.12, -14, 14),
-          });
-          later(() => setLunge(null), 460);
+          const dx = to.x - from.x;
+          const dy = to.y - from.y;
+          const distance = Math.max(1, Math.hypot(dx, dy));
+          const ux = dx / distance;
+          const uy = dy / distance;
+          const token = key;
+          // The physical card coils away from the target for 80ms before
+          // snapping forward. This is transform-only presentation motion.
+          setLunge({ key: attackerKey, token, phase: "coil", x: -ux * 12, y: -uy * 12 });
+          later(() => {
+            setLunge((current) => current?.token === token
+              ? { ...current, phase: "strike", x: ux * clamp(distance * 0.08, 8, 22), y: uy * clamp(distance * 0.08, 8, 22) }
+              : current);
+          }, 80);
+          later(() => setLunge((current) => current?.token === token ? null : current), 280);
         }
         break;
       }
       case "DAMAGE_DEALT": {
         const keyForTarget = targetKey(event);
-        const heavy = event.amount >= 800;
-        const magnitude = heavy ? 14 : event.amount >= 400 ? 9 : 3;
+        const profile = getImpactProfile(event, item.beforeState);
+        const timing = getEventTiming(event, item.beforeState);
+        const heavy = profile.heavy;
+        const magnitude = profile.finisher ? 16 : heavy ? 11 : event.amount >= 400 ? 7 : 3;
+        const hitStopNonce = ++hitStopNonceRef.current;
+        setHitStop(true);
+        later(() => {
+          if (hitStopNonceRef.current === hitStopNonce) setHitStop(false);
+        }, timing.hitStop);
         if (keyForTarget) {
           const side = event.target.side;
-          setRecoil({ key: keyForTarget, x: side === 0 ? -magnitude : magnitude, y: heavy ? -2 : 0, magnitude });
-          later(() => setRecoil((current) => current?.key === keyForTarget ? null : current), 150);
+          const token = key;
+          // Keep the target frozen for the impact band, then recoil once.
+          later(() => {
+            if (hitStopNonceRef.current !== hitStopNonce) return;
+            setRecoil({ key: keyForTarget, token, x: side === 0 ? -magnitude : magnitude, y: heavy ? -2 : 0, magnitude });
+            later(() => setRecoil((current) => current?.token === token ? null : current), 150);
+          }, timing.hitStop);
         }
         if (event.target.kind === "FIGHTER" && (event.shieldAbsorbed ?? 0) > 0) {
           pulseShield(fighterVfxKey(event.target.side, event.target.slot), 420);
         }
-        const timing = getEventTiming(event, item.beforeState);
-        setHitStop(true);
-        later(() => setHitStop(false), timing.hitStop);
         if (heavy) {
           setShaking(true);
-          later(() => setShaking(false), 180);
+          later(() => setShaking(false), profile.finisher ? 220 : 160);
         }
         playSound(heavy ? "impact_heavy" : (event.shieldAbsorbed ?? 0) > 0 ? "guard_block" : "impact_hit");
         break;
@@ -366,6 +392,7 @@ export default function BattleArena({ deckOverride }: { deckOverride?: DeckSelec
     // Shield rings own their timers and may finish after the state commit.
     setLunge(null);
     setRecoil(null);
+    hitStopNonceRef.current += 1;
     setHitStop(false);
     setShaking(false);
     clearSelection();
@@ -414,6 +441,7 @@ export default function BattleArena({ deckOverride }: { deckOverride?: DeckSelec
       setRecoil(null);
       setNotice(null);
       if (!composition.legal) showNotice("The saved deck was invalid; the starter deck was loaded instead.");
+      hitStopNonceRef.current += 1;
       setHitStop(false);
       setShaking(false);
       clearSelection();
@@ -761,8 +789,9 @@ export default function BattleArena({ deckOverride }: { deckOverride?: DeckSelec
         : "translate(0, 0)";
     return (
       <div
-        className={`fighter-motion ${ready ? "is-attack-ready" : ""} ${isHit ? "is-hit" : ""}`}
+        className={`fighter-motion ${ready ? "is-attack-ready" : ""} ${isHit ? "is-hit" : ""} ${isLunging && lunge ? `is-attack-${lunge.phase}` : ""}`}
         style={{ transform } as CSSProperties}
+        data-attack-phase={isLunging ? lunge?.phase : undefined}
         data-recoil={isRecoiling ? recoil?.magnitude : undefined}
       >
         <FighterSlot
@@ -881,7 +910,7 @@ export default function BattleArena({ deckOverride }: { deckOverride?: DeckSelec
 
   return (
     <div
-      className={`battle-page ${shaking ? "is-shaking" : ""} ${hitStop ? "is-hit-stop" : ""}`}
+      className={`battle-page h-dvh overflow-hidden ${shaking ? "is-shaking" : ""} ${hitStop ? "is-hit-stop" : ""}`}
       data-testid="battle-page"
       data-turn={game.turn}
       data-active-player={game.activePlayer}
@@ -988,6 +1017,7 @@ export default function BattleArena({ deckOverride }: { deckOverride?: DeckSelec
                   card={card}
                   size="sm"
                   showAbility={false}
+                  battleMode
                   onClick={() => handleHandClick(index)}
                   onInspect={() => openInspect({ card })}
                   selected={selectedHand === index}
@@ -1001,7 +1031,7 @@ export default function BattleArena({ deckOverride }: { deckOverride?: DeckSelec
         </div>
       </section>
 
-      <BattleVfxCanvas activeEvent={activeEvent} speed={speed} />
+      <BattleVfxCanvas activeEvent={activeEvent} speed={speed} resetKey={game.seed} />
       <TargetingArrow sourceKey={selectionSourceKey} target={hoverTarget} />
       {notice && <div className="battle-notice" role="status"><Info size={14} /><span>{notice}</span><button type="button" onClick={() => setNotice(null)} aria-label="Dismiss notice"><X size={13} /></button></div>}
       <BattleLogDrawer open={logOpen} onClose={() => setLogOpen(false)} entries={log} />
